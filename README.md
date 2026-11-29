@@ -52,6 +52,14 @@ In `timeline-content.js`, copy one `<li class="timeline-item …">` block, newes
 - `data-location` is optional and adds the entry to the globe. For a new city, add its
   name and coordinates to `locationDefinitions` in `research-globe.html`.
 
+## Add a travel place
+
+The travel map lives at `travel/` (linked as "Travel" in the sidebar).
+In `travel/places.js`, copy one `{ ... }` block, newest first, and set `name`,
+`coords` (`[lat, lon]`), `date`, `note`, and 2–3 `photos`. Put the photos in
+`travel/photos/` (resize to ~1200px wide `.jpg` first). Bump `places.js?v=` in
+`travel/index.html` so browsers fetch the new list.
+
 ## Update the CV
 
 Edit `cv/cv.tex` and push. The **Build CV** workflow (`.github/workflows/cv.yml`)

@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel Map · Nguyen Khanh Huyen</title>
+  <meta name="description" content="Places Nguyen Khanh Huyen has visited, with photos.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📍</text></svg>">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
+  <style>
+    :root {
+      --ink: #0f2a4a;
+      --muted: #5b6f84;
+      --bg: #e8f4fc;
+      --header: #bde7fa;
+      --card: #ffffff;
+      --line: #d3e3ef;
+      --accent: #1772d0;
+      --pin: #e2553f;
+      --header-h: 56px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: 'Lato', Verdana, Helvetica, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    button { font: inherit; }
+
+    .topbar {
+      height: var(--header-h);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 0 20px;
+      background: var(--header);
+      border-bottom: 1px solid rgba(15, 42, 74, 0.12);
+    }
+    .topbar a { color: var(--ink); text-decoration: none; font-size: 15px; }
+    .topbar a:hover { text-decoration: underline; }
+    .topbar h1 { margin: 0; font-size: 20px; font-weight: 700; }
+    .topbar .count { font-size: 14px; color: var(--muted); min-width: 70px; text-align: right; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 400px;
+      height: calc(100% - var(--header-h));
+    }
+
+    .globe-stage { position: relative; height: 100%; min-height: 320px; overflow: hidden; }
+    #globe { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    #globe.dragging { cursor: grabbing; }
+    .globe-controls {
+      position: absolute; left: 16px; bottom: 16px;
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .globe-controls button {
+      min-height: 32px; padding: 0 14px;
+      border: 1px solid var(--line); border-radius: 999px;
+      background: rgba(255, 255, 255, .92); color: var(--ink);
+      font-size: 13px; cursor: pointer;
+    }
+    .globe-controls button:hover { border-color: #9fb6c8; }
+    .globe-hint {
+      position: absolute; right: 16px; bottom: 20px;
+      font-size: 12px; color: var(--muted); pointer-events: none;
+    }
+    .tooltip {
+      position: absolute; pointer-events: none;
+      padding: 6px 10px; border-radius: 8px;
+      background: #263744; color: #fff; font-size: 13px; font-weight: 700;
+      transform: translate(-50%, calc(-100% - 16px)); white-space: nowrap;
+    }
+
+    .list { overflow-y: auto; padding: 16px; border-left: 1px solid var(--line); }
+    .place {
+      background: var(--card);
+      border: 2px solid transparent;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(15, 42, 74, 0.08);
+      cursor: pointer;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .place:hover { box-shadow: 0 3px 10px rgba(15, 42, 74, 0.14); }
+    .place.active { border-color: var(--accent); }
+    .place h2 { margin: 0; font-size: 17px; }
+    .place .date { font-size: 13px; color: var(--muted); margin: 2px 0 10px; }
+    .place p { margin: 10px 0 0; font-size: 14px; line-height: 1.5; }
+
+    /* Every preview tile is a landscape 4:3 crop, whatever the photo's orientation:
+       3 photos = one large tile on the left + two stacked on the right. */
+    .photos { display: grid; gap: 6px; }
+    .photos.n3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 2 / 1; }
+    .photos.n3 button:first-child { grid-row: span 2; }
+    .photos.n2 { grid-template-columns: 1fr 1fr; aspect-ratio: 8 / 3; }
+    .photos.n1 { grid-template-columns: 1fr; aspect-ratio: 4 / 3; }
+    .photos button {
+      position: relative; min-width: 0; min-height: 0;
+      padding: 0; border: 0; background: none; cursor: zoom-in;
+      border-radius: 8px; overflow: hidden;
+    }
+    .photos img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; object-position: center 35%;
+      display: block; transition: transform .3s;
+    }
+    .photos button:hover img { transform: scale(1.04); }
+    .photos .more {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(15, 42, 74, .45); color: #fff; font-size: 22px; font-weight: 700;
+    }
+
+    /* full-screen photo viewer */
+    .viewer {
+      position: fixed; inset: 0; z-index: 2000;
+      background: rgba(5, 15, 28, 0.92);
+      display: none; align-items: center; justify-content: center; flex-direction: column;
+      padding: 16px;
+    }
+    .viewer.open { display: flex; }
+    .viewer img { max-width: 100%; max-height: calc(100% - 70px); border-radius: 8px; }
+    .viewer .caption { color: #fff; margin-top: 12px; font-size: 15px; text-align: center; min-height: 20px; }
+    .viewer button {
+      position: absolute; background: rgba(255,255,255,.15); color: #fff;
+      border: 0; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; cursor: pointer;
+    }
+    .viewer button:hover { background: rgba(255,255,255,.3); }
+    .viewer .close { top: 16px; right: 16px; }
+    .viewer .prev { left: 16px; top: 50%; transform: translateY(-50%); }
+    .viewer .next { right: 16px; top: 50%; transform: translateY(-50%); }
+
+    @media (max-width: 800px) {
+      .topbar { padding: 0 16px; }
+      .topbar h1 { font-size: 17px; }
+      .layout { display: block; height: auto; }
+      .globe-stage { height: 55vh; }
+      .globe-hint { display: none; }
+      .list { border-left: 0; border-top: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../">← Home</a>
+    <h1>My Travel Map</h1>
+    <span class="count" id="count"></span>
+  </header>
+
+  <div class="layout">
+    <div class="globe-stage" id="globe-stage">
+      <canvas id="globe" aria-label="Draggable globe showing places visited"></canvas>
+      <div class="tooltip" id="tooltip" hidden></div>
+      <div class="globe-controls">
+        <button type="button" id="show-all">All places</button>
+        <button type="button" id="rotate" aria-pressed="true">Pause rotation</button>
+      </div>
+      <div class="globe-hint">Drag to rotate · scroll to zoom</div>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+
+  <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Photo viewer">
+    <button class="close" type="button" aria-label="Close">✕</button>
+    <button class="prev" type="button" aria-label="Previous photo">‹</button>
+    <img alt="">
+    <div class="caption"></div>
+    <button class="next" type="button" aria-label="Next photo">›</button>
+  </div>
+
+  <script src="../data/world-land.js?v=1"></script>
+  <script src="places.js?v=5"></script>
+  <script>
+  (() => {
+    const places = (window.TRAVEL_PLACES || []).map((p) => ({ ...p, lat: p.coords[0], lon: p.coords[1] }));
+    const land = window.WORLD_LAND || [];
+    const detailedLand = window.WORLD_LAND_DETAILED || land;
+    const listEl = document.getElementById('list');
+    document.getElementById('count').textContent = places.length + (places.length === 1 ? ' place' : ' places');
+
+    /* ---------- place cards ---------- */
+    const cards = places.map((p, i) => {
+      const allPhotos = p.photos || [];
+      const photos = allPhotos.slice(0, 3);
+      const extra = allPhotos.length - photos.length;
+      const card = document.createElement('article');
+      card.className = 'place';
+      card.innerHTML = '<h2></h2><div class="date"></div><div class="photos n' + photos.length + '"></div><p></p>';
+      card.querySelector('h2').textContent = p.name;
+      card.querySelector('.date').textContent = p.date || '';
+      card.querySelector('p').textContent = p.note || '';
+      const grid = card.querySelector('.photos');
+      photos.forEach((src, k) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Open photo ' + (k + 1) + ' of ' + p.name);
+        const img = document.createElement('img');
+        img.src = 'photos/' + src;
+        img.alt = (p.captions && p.captions[k]) || p.name + ' photo ' + (k + 1);
+        img.loading = 'lazy';
+        if (p.focus && p.focus[k]) img.style.objectPosition = p.focus[k];
+        btn.appendChild(img);
+        if (extra > 0 && k === photos.length - 1) {
+          const more = document.createElement('span');
+          more.className = 'more';
+          more.textContent = '+' + extra;
+          btn.appendChild(more);
+          btn.setAttribute('aria-label', 'Open all ' + allPhotos.length + ' photos of ' + p.name);
+        }
+        btn.addEventListener('click', (e) => { e.stopPropagation(); openViewer(i, k); });
+        grid.appendChild(btn);
+      });
+      card.addEventListener('click', () => focusPlace(p, false));
+      card.addEventListener('mouseenter', () => { hovered = p; needsDraw = true; });
+      card.addEventListener('mouseleave', () => { hovered = null; needsDraw = true; });
+      listEl.appendChild(card);
+      return card;
+    });
+
+    /* ---------- globe (same projection and style as research-globe.html) ---------- */
+    const canvas = document.getElementById('globe');
+    const stage = document.getElementById('globe-stage');
+    const ctx = canvas.getContext('2d');
+    const tooltip = document.getElementById('tooltip');
+    const rotateBtn = document.getElementById('rotate');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const initialView = { lon: 106, lat: 16, zoom: 1 };
+    let centerLon = initialView.lon, centerLat = initialView.lat, zoom = initialView.zoom;
+    const minZoom = .72, maxZoom = 10;
+    let autoRotate = !reducedMotion;
+    let selected = null, hovered = null;
+    let dragging = false, moved = false, lastX = 0, lastY = 0, pinchDistance = 0;
+    let projectedMarkers = [];
+    let lastTime = performance.now(), lastDrawTime = 0, needsDraw = true;
+    let transition = null;
+
+    function setRotate(on) {
+      autoRotate = on;
+      rotateBtn.textContent = on ? 'Pause rotation' : 'Start rotation';
+      rotateBtn.setAttribute('aria-pressed', on);
+    }
+
+    function flyTo(lon, lat, targetZoom) {
+      if (reducedMotion) { centerLon = lon; centerLat = lat; zoom = targetZoom; transition = null; needsDraw = true; return; }
+      transition = {
+        start: performance.now(), lon: centerLon, lat: centerLat, zoom,
+        deltaLon: ((lon - centerLon) % 360 + 540) % 360 - 180,
+        targetLat: lat, targetZoom, duration: 1100
+      };
+    }
+
+    function highlightCard(place, scroll) {
+      cards.forEach((c, i) => c.classList.toggle('active', places[i] === place));
+      if (place && scroll) cards[places.indexOf(place)].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function focusPlace(place, scroll) {
+      selected = place;
+      setRotate(false);
+      tooltip.hidden = true;
+      flyTo(place.lon, place.lat, Math.max(zoom, 4.4));
+      highlightCard(place, scroll);
+      needsDraw = true;
+    }
+
+    function showAll() {
+      selected = null;
+      highlightCard(null);
+      flyTo(initialView.lon, initialView.lat, initialView.zoom);
+      setRotate(!reducedMotion);
+    }
+
+    function project(lat, lon, g) {
+      const rad = Math.PI / 180;
+      const phi = lat * rad, phi0 = centerLat * rad, delta = (lon - centerLon) * rad;
+      const cosc = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(delta);
+      const nx = Math.cos(phi) * Math.sin(delta);
+      const ny = -(Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(delta));
+      return { x: g.cx + g.radius * nx, y: g.cy + g.radius * ny, nx, ny, visible: cosc > 0, depth: cosc };
+    }
+
+    function horizonIntersection(a, b, g) {
+      const t = a.depth / (a.depth - b.depth);
+      let nx = a.nx + (b.nx - a.nx) * t, ny = a.ny + (b.ny - a.ny) * t;
+      const len = Math.hypot(nx, ny) || 1;
+      nx /= len; ny /= len;
+      return { nx, ny, x: g.cx + g.radius * nx, y: g.cy + g.radius * ny };
+    }
+
+    function fillLandPath(points, g, followsHorizon) {
+      if (points.length < 3) return;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+      if (followsHorizon) {
+        const end = points[points.length - 1];
+        const startAngle = Math.atan2(points[0].ny, points[0].nx);
+        const endAngle = Math.atan2(end.ny, end.nx);
+        let delta = startAngle - endAngle;
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        const steps = Math.max(4, Math.ceil(Math.abs(delta) * 12));
+        for (let s = 1; s <= steps; s++) {
+          const angle = endAngle + delta * s / steps;
+          ctx.lineTo(g.cx + Math.cos(angle) * g.radius, g.cy + Math.sin(angle) * g.radius);
+        }
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(144, 164, 146, .48)';
+      ctx.strokeStyle = 'rgba(102, 128, 109, .38)';
+      ctx.lineWidth = 1;
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    function drawLandPolygon(polygon, g) {
+      const points = polygon.map(([lon, lat]) => project(lat, lon, g));
+      if (points.every((p) => p.visible)) { fillLandPath(points, g, false); return; }
+      if (points.every((p) => !p.visible)) return;
+      const hiddenIndex = points.findIndex((p) => !p.visible);
+      const ordered = points.slice(hiddenIndex).concat(points.slice(0, hiddenIndex + 1));
+      let run = [];
+      for (let i = 1; i < ordered.length; i++) {
+        const prev = ordered[i - 1], cur = ordered[i];
+        if (!prev.visible && cur.visible) run = [horizonIntersection(prev, cur, g), cur];
+        else if (prev.visible && cur.visible) run.push(cur);
+        else if (prev.visible && !cur.visible) {
+          run.push(horizonIntersection(prev, cur, g));
+          fillLandPath(run, g, true);
+          run = [];
+        }
+      }
+    }
+
+    function geometry() {
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      return { width, height, cx: width / 2, cy: height / 2, radius: Math.min(width, height) * .39 * zoom };
+    }
+
+    function resize() {
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * ratio);
+      canvas.height = Math.round(rect.height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      needsDraw = true;
+    }
+
+    function drawSphere(g) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(36, 54, 67, .16)';
+      ctx.shadowBlur = 35;
+      ctx.shadowOffsetY = 14;
+      const ocean = ctx.createRadialGradient(g.cx - g.radius * .28, g.cy - g.radius * .32, g.radius * .06, g.cx, g.cy, g.radius);
+      ocean.addColorStop(0, '#f8fbfd');
+      ocean.addColorStop(.68, '#e8f1f5');
+      ocean.addColorStop(1, '#c8d7df');
+      ctx.beginPath();
+      ctx.arc(g.cx, g.cy, g.radius, 0, Math.PI * 2);
+      ctx.fillStyle = ocean;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(g.cx, g.cy, g.radius, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(90, 117, 132, .12)';
+      ctx.lineWidth = 1;
+      for (let lat = -60; lat <= 60; lat += 30) {
+        ctx.beginPath();
+        let drawing = false;
+        for (let lon = -180; lon <= 180; lon += 3) {
+          const p = project(lat, lon, g);
+          if (!p.visible) { drawing = false; continue; }
+          drawing ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+          drawing = true;
+        }
+        ctx.stroke();
+      }
+      for (let lon = -180; lon < 180; lon += 30) {
+        ctx.beginPath();
+        let drawing = false;
+        for (let lat = -90; lat <= 90; lat += 2) {
+          const p = project(lat, lon, g);
+          if (!p.visible) { drawing = false; continue; }
+          drawing ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+          drawing = true;
+        }
+        ctx.stroke();
+      }
+      (zoom < 1.4 ? land : detailedLand).forEach((poly) => drawLandPolygon(poly, g));
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(g.cx, g.cy, g.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(67, 91, 105, .22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    function drawMarkers(g) {
+      projectedMarkers = [];
+      const ordered = places.filter((p) => p !== selected && p !== hovered);
+      if (hovered && hovered !== selected) ordered.push(hovered);
+      if (selected) ordered.push(selected);
+      ordered.forEach((place) => {
+        const p = project(place.lat, place.lon, g);
+        if (!p.visible) return;
+        const isSel = place === selected, isHov = place === hovered;
+        const r = isSel ? 7 : isHov ? 6.5 : 5;
+        projectedMarkers.push({ place, x: p.x, y: p.y, radius: 13 });
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + (isSel ? 7 : 5), 0, Math.PI * 2);
+        ctx.fillStyle = isSel ? 'rgba(226, 85, 63, .25)' : 'rgba(226, 85, 63, .12)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#e2553f';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+        if ((isSel || isHov) && p.x >= 0 && p.x <= g.width) drawLabel(place, p, g);
+      });
+    }
+
+    function drawLabel(place, point, g) {
+      ctx.save();
+      ctx.font = '700 12px Lato, sans-serif';
+      const label = place.name.replace(/, .*/, '');
+      const w = Math.min(g.width - 16, ctx.measureText(label).width + 20), h = 26;
+      const x = Math.max(8, Math.min(g.width - w - 8, point.x - w / 2));
+      const y = point.y - h - 18 >= 8 ? point.y - h - 18 : point.y + 18;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 7);
+      ctx.fillStyle = '#263744';
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + w / 2, y + h / 2, w - 16);
+      ctx.restore();
+    }
+
+    function draw() {
+      const g = geometry();
+      ctx.clearRect(0, 0, g.width, g.height);
+      drawSphere(g);
+      drawMarkers(g);
+    }
+
+    function hitTest(x, y) {
+      return projectedMarkers
+        .map((m) => ({ ...m, d: Math.hypot(x - m.x, y - m.y) }))
+        .filter((m) => m.d <= m.radius)
+        .sort((a, b) => a.d - b.d)[0] || null;
+    }
+
+    function canvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      transition = null;
+      canvas.setPointerCapture(e.pointerId);
+      dragging = true; moved = false;
+      lastX = e.clientX; lastY = e.clientY;
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      const pt = canvasPoint(e);
+      if (dragging) {
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+        centerLon -= dx * .3 / zoom;
+        centerLat = Math.max(-70, Math.min(70, centerLat + dy * .25 / zoom));
+        lastX = e.clientX; lastY = e.clientY;
+        needsDraw = true;
+        tooltip.hidden = true;
+        return;
+      }
+      const hit = hitTest(pt.x, pt.y);
+      const next = hit ? hit.place : null;
+      if (hovered !== next) { hovered = next; needsDraw = true; }
+      canvas.style.cursor = hit ? 'pointer' : 'grab';
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      dragging = false;
+      canvas.classList.remove('dragging');
+      if (moved) return;
+      const hit = hitTest(...Object.values(canvasPoint(e)));
+      if (hit) focusPlace(hit.place, true);
+    });
+    const endDrag = () => { dragging = false; canvas.classList.remove('dragging'); };
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('lostpointercapture', endDrag);
+    canvas.addEventListener('pointerleave', () => { if (!dragging && hovered) { hovered = null; needsDraw = true; } });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      transition = null;
+      zoom = Math.max(minZoom, Math.min(maxZoom, zoom * Math.exp(-e.deltaY * .0015)));
+      needsDraw = true;
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 2) return;
+      transition = null;
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinchDistance) zoom = Math.max(minZoom, Math.min(maxZoom, zoom * d / pinchDistance));
+      pinchDistance = d;
+      needsDraw = true;
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => { pinchDistance = 0; });
+    canvas.addEventListener('touchcancel', () => { pinchDistance = 0; });
+
+    document.getElementById('show-all').addEventListener('click', showAll);
+    rotateBtn.addEventListener('click', () => { transition = null; setRotate(!autoRotate); });
+
+    function animate(time) {
+      const elapsed = Math.min(time - lastTime, 40);
+      lastTime = time;
+      if (transition) {
+        const t = Math.min(1, (time - transition.start) / transition.duration);
+        const e = t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        centerLon = transition.lon + transition.deltaLon * e;
+        centerLat = transition.lat + (transition.targetLat - transition.lat) * e;
+        zoom = transition.zoom + (transition.targetZoom - transition.zoom) * e;
+        needsDraw = true;
+        if (t === 1) transition = null;
+      }
+      const spinning = autoRotate && !selected && !transition && !dragging && !pinchDistance;
+      if (spinning) centerLon = (centerLon + elapsed * .0035 + 540) % 360 - 180;
+      if (needsDraw || (spinning && time - lastDrawTime >= 33)) {
+        draw();
+        needsDraw = false;
+        lastDrawTime = time;
+      }
+      requestAnimationFrame(animate);
+    }
+
+    new ResizeObserver(resize).observe(stage);
+    resize();
+    setRotate(!reducedMotion);
+    requestAnimationFrame(animate);
+
+    /* ---------- photo viewer ---------- */
+    const viewer = document.getElementById('viewer');
+    const vImg = viewer.querySelector('img');
+    const vCap = viewer.querySelector('.caption');
+    let cur = { place: 0, photo: 0 };
+    const photosOf = (i) => places[i].photos || [];
+
+    function show() {
+      const p = places[cur.place], photos = photosOf(cur.place);
+      const cap = (p.captions && p.captions[cur.photo]) || '';
+      vImg.src = 'photos/' + photos[cur.photo];
+      vImg.alt = cap || p.name;
+      vCap.textContent = p.name + (cap ? ' — ' + cap : '') + '  ·  ' + (cur.photo + 1) + ' / ' + photos.length;
+      const multi = photos.length > 1;
+      viewer.querySelector('.prev').style.display = multi ? '' : 'none';
+      viewer.querySelector('.next').style.display = multi ? '' : 'none';
+    }
+    function openViewer(i, k) { cur = { place: i, photo: k }; show(); viewer.classList.add('open'); }
+    function closeViewer() { viewer.classList.remove('open'); }
+    function step(d) { const n = photosOf(cur.place).length; cur.photo = (cur.photo + d + n) % n; show(); }
+
+    viewer.querySelector('.close').addEventListener('click', closeViewer);
+    viewer.querySelector('.prev').addEventListener('click', () => step(-1));
+    viewer.querySelector('.next').addEventListener('click', () => step(1));
+    viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(); });
+    document.addEventListener('keydown', (e) => {
+      if (!viewer.classList.contains('open')) return;
+      if (e.key === 'Escape') closeViewer();
+      if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'ArrowRight') step(1);
+    });
+    let touchX = null;
+    viewer.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+    viewer.addEventListener('touchend', (e) => {
+      if (touchX === null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+      touchX = null;
+    });
+  })();
+  </script>
+</body>
+</html>
